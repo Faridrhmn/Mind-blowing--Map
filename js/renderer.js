@@ -274,28 +274,54 @@ async function handleNodeClick(d3Node) {
         Your tasks are:
         1. Create a deep, practical, structured, and easy-to-understand explanation/material in English using rich Markdown format (including code examples/analogies if relevant, use small h3 headings, lists, and interesting blockquotes. If there are sub-lists or nested lists, you must use correct spacing indentation like 2 or 4 spaces so that the markdown rendering is neat and properly indented).
            IMPORTANT: To prevent the explanation from being truncated by token limits, write the explanation concisely, focusing on the most important core concepts, and limit the explanation length to a maximum of about 800-1000 words.
-        2. Generate several next, more specific subtopics/milestones under "${nodeName}" to dynamically expand their mindmap. Decide the most relevant number of subtopics yourself (e.g. 2, 3, 5, or more) based on the scope and complexity of the material. Do not make subtopics that are too generic.
+        2. Analyze if this subtopic represents a CROSSROAD or a DECISION point (e.g. choosing a specific technology, architectural pattern, database type like SQL vs NoSQL). 
+           - If it is just a normal topic, set "type" to "subtopics" and generate several next, more specific subtopics.
+           - If it involves making a choice between multiple options, set "type" to "decisions" and generate those options with pros, cons, and mark one as the best practice with a reason.
 
         Return the result in JSON with exactly this format:
         {
           "explanation": "Full explanation content in Markdown format here...",
-          "subtopics": [
+          "type": "subtopics", // or "decisions"
+          "subtopics": [ // only if type is "subtopics"
             { "name": "Specific Subtopic 1", "description": "Brief description 1" },
             { "name": "Specific Subtopic 2", "description": "Brief description 2" }
+          ],
+          "decisions": [ // only if type is "decisions"
+            { 
+              "name": "Option A", 
+              "description": "Short description",
+              "pros": ["Pro 1", "Pro 2"],
+              "cons": ["Con 1", "Con 2"],
+              "isBestPractice": true, // true for only one recommended option
+              "bestPracticeReason": "Reason why this is recommended..."
+            }
           ]
         }` : `Kamu adalah tutor ahli. Pengguna sedang mempelajari topik utama "${rootTopicName}" dan ingin melakukan deep-dive ke sub-topik "${nodeName}" (Deskripsi: "${nodeDesc}").
         
         Tugasmu adalah:
         1. Buat penjelasan materi yang mendalam, praktis, terstruktur, dan mudah dipahami dalam Bahasa Indonesia menggunakan format Markdown yang kaya (termasuk contoh kode/analogi jika relevan, gunakan judul-judul kecil h3, list, dan blockquote yang menarik. Jika terdapat sub-list atau daftar bertingkat/nested list, wajib gunakan indentasi spasi yang benar seperti 2 atau 4 spasi agar terjemahan markdown rapi dan terindentasi dengan benar).
            PENTING: Agar penjelasan tidak terpotong (truncated) oleh batas token, tulis penjelasan secara padat, fokus pada konsep inti yang paling penting, dan batasi panjang penjelasan maksimal sekitar 800-1000 kata.
-        2. Hasilkan beberapa sub-topik/milestone berikutnya yang lebih spesifik di bawah "${nodeName}" untuk memperluas mindmap mereka secara dinamis. Tentukan sendiri jumlah sub-topik yang paling relevan (misalnya 2, 3, 5, atau lebih) berdasarkan cakupan dan kompleksitas materinya. Jangan buat sub-topik yang terlalu umum.
+        2. Analisis apakah sub-topik ini merupakan PERSIMPANGAN KEPUTUSAN (contoh: memilih teknologi spesifik, pola arsitektur, atau jenis database seperti SQL vs NoSQL).
+           - Jika ini hanya topik biasa, set "type" menjadi "subtopics" dan hasilkan beberapa sub-topik spesifik berikutnya secara dinamis.
+           - Jika ini melibatkan pemilihan dari beberapa opsi/kemungkinan, set "type" menjadi "decisions" dan hasilkan opsi-opsi tersebut beserta kelebihan (plus), kekurangan (minus), dan tandai salah satunya sebagai rekomendasi best practice beserta alasannya.
 
         Kembalikan hasilnya dalam JSON dengan format persis seperti ini:
         {
           "explanation": "Isi penjelasan lengkap dalam format Markdown di sini...",
-          "subtopics": [
+          "type": "subtopics", // atau "decisions"
+          "subtopics": [ // isi jika type="subtopics"
             { "name": "Sub-topik Spesifik 1", "description": "Deskripsi singkat 1" },
             { "name": "Sub-topik Spesifik 2", "description": "Deskripsi singkat 2" }
+          ],
+          "decisions": [ // isi jika type="decisions"
+            { 
+              "name": "Opsi A", 
+              "description": "Deskripsi singkat",
+              "pros": ["Kelebihan 1", "Kelebihan 2"],
+              "cons": ["Kekurangan 1", "Kekurangan 2"],
+              "isBestPractice": true, // true hanya untuk opsi yang paling direkomendasikan
+              "bestPracticeReason": "Alasan mengapa ini direkomendasikan..."
+            }
           ]
         }`;
 
@@ -309,12 +335,14 @@ async function handleNodeClick(d3Node) {
             // Update cache & persist
             state.nodeCache[nodeName] = {
                 explanation: result.explanation,
-                subtopics: result.subtopics || []
+                type: result.type || 'subtopics',
+                subtopics: result.subtopics || [],
+                decisions: result.decisions || []
             };
             saveState();
 
-            // Tambahkan subtopics sebagai children baru ke dalam data D3 jika ada subtopics baru
-            if (result.subtopics && result.subtopics.length > 0) {
+            // Tambahkan subtopics sebagai children baru ke dalam data D3 jika type adalah subtopics
+            if (state.nodeCache[nodeName].type === 'subtopics' && result.subtopics && result.subtopics.length > 0) {
                 if (!d3Node.data.children) {
                     d3Node.data.children = [];
                 }
@@ -337,9 +365,16 @@ async function handleNodeClick(d3Node) {
             renderNodeDetail(nodeName, result.explanation);
 
             // Beri tahu di chat
-            const msg = state.language === 'en'
-                ? `Explanation for **${nodeName}** is ready! I also added **${result.subtopics?.length || 0} new subtopics** to the mindmap. Click those new nodes to dig deeper! 🚀`
-                : `Penjelasan materi untuk **${nodeName}** telah siap! Aku juga sudah menambahkan **${result.subtopics?.length || 0} sub-topik baru** di mindmap. Klik node baru tersebut untuk menggali lebih dalam! 🚀`;
+            let msg = '';
+            if (state.nodeCache[nodeName].type === 'decisions' && state.nodeCache[nodeName].decisions.length > 0) {
+                msg = state.language === 'en'
+                    ? `Explanation for **${nodeName}** is ready! I also prepared several **decision options**. Please review and choose the best one on the left panel! ⚖️`
+                    : `Penjelasan materi untuk **${nodeName}** telah siap! Aku juga menyiapkan beberapa **opsi keputusan**. Silakan pelajari dan pilih salah satu opsi di panel kiri! ⚖️`;
+            } else {
+                msg = state.language === 'en'
+                    ? `Explanation for **${nodeName}** is ready! I also added **${result.subtopics?.length || 0} new subtopics** to the mindmap. Click those new nodes to dig deeper! 🚀`
+                    : `Penjelasan materi untuk **${nodeName}** telah siap! Aku juga sudah menambahkan **${result.subtopics?.length || 0} sub-topik baru** di mindmap. Klik node baru tersebut untuk menggali lebih dalam! 🚀`;
+            }
             appendChatMessage('bot', msg);
         } else {
             throw new Error("Respon AI tidak sesuai format");

@@ -465,12 +465,146 @@ function renderNodeDetail(title, markdownText) {
     // Gunakan marked.js untuk merender Markdown ke HTML
     content.innerHTML = marked.parse(markdownText);
     
+    // Render decisions if available
+    const nodeData = state.nodeCache[title];
+    if (nodeData && nodeData.type === 'decisions' && nodeData.decisions && nodeData.decisions.length > 0) {
+        renderNodeDecisions(title, nodeData.decisions, content);
+    }
+    
     // Render Q&A khusus jika kolom Q&A sedang terbuka
     const qaCol = document.getElementById('drawer-col-qa');
     if (qaCol && !qaCol.classList.contains('collapsed')) {
         renderNodeQa(title);
     }
 }
+
+function renderNodeDecisions(nodeName, decisions, container) {
+    const decisionsContainer = document.createElement('div');
+    decisionsContainer.className = 'decisions-container';
+    
+    const headerTitle = state.language === 'en' ? 'Decision Options' : 'Opsi Keputusan';
+    const headerDesc = state.language === 'en' 
+        ? 'Choose one of the best paths below to continue your learning.' 
+        : 'Pilih salah satu jalur di bawah ini untuk ditambahkan ke mindmap.';
+
+    let html = `
+        <div class="decisions-header" style="margin-top: 2rem; border-top: 1px solid var(--border-color); padding-top: 1.5rem;">
+            <h3 style="display:flex; align-items:center; gap:0.5rem; margin-bottom:0.5rem; color:var(--primary-color);">
+                <i data-lucide="git-branch"></i> ${headerTitle}
+            </h3>
+            <p style="font-size:0.85rem; color:var(--text-muted); margin-bottom:1.5rem;">${headerDesc}</p>
+        </div>
+        <div class="decisions-list" style="display:flex; flex-direction:column; gap:1rem;">
+    `;
+
+    decisions.forEach((decision, index) => {
+        const isBest = decision.isBestPractice;
+        const bestBadge = isBest 
+            ? `<div style="display:inline-flex; align-items:center; gap:0.25rem; font-size:0.7rem; font-weight:700; background:rgba(16, 185, 129, 0.15); color:#10b981; padding:0.25rem 0.6rem; border-radius:12px; margin-bottom:0.75rem;"><i data-lucide="star" style="width:12px;height:12px;"></i> BEST PRACTICE</div>` 
+            : '';
+        const bestReason = (isBest && decision.bestPracticeReason) 
+            ? `<div style="margin-top:1rem; font-size:0.8rem; background:rgba(59, 130, 246, 0.08); padding:0.75rem; border-left:3px solid #3b82f6; border-radius:4px;"><strong>Alasan Rekomendasi:</strong> ${decision.bestPracticeReason}</div>`
+            : '';
+
+        let prosHtml = decision.pros && decision.pros.length > 0 
+            ? `<ul style="list-style:none; padding:0; margin:0; font-size:0.85rem; color:#10b981;">${decision.pros.map(p => `<li style="display:flex; gap:0.4rem; margin-bottom:0.4rem;"><i data-lucide="plus-circle" style="width:14px;height:14px;flex-shrink:0;margin-top:2px;"></i><span>${p}</span></li>`).join('')}</ul>`
+            : '';
+        let consHtml = decision.cons && decision.cons.length > 0 
+            ? `<ul style="list-style:none; padding:0; margin:0; font-size:0.85rem; color:#ef4444;">${decision.cons.map(c => `<li style="display:flex; gap:0.4rem; margin-bottom:0.4rem;"><i data-lucide="minus-circle" style="width:14px;height:14px;flex-shrink:0;margin-top:2px;"></i><span>${c}</span></li>`).join('')}</ul>`
+            : '';
+
+        const selectBtnText = state.language === 'en' ? 'Choose This Option' : 'Pilih Keputusan Ini';
+
+        // Pengecekan apakah decision ini sudah dipilih sebelumnya
+        let isAlreadySelected = false;
+        if (state.activeNode && state.activeNode.children) {
+            isAlreadySelected = state.activeNode.children.some(child => child.name === decision.name);
+        }
+
+        html += `
+            <div style="border:1px solid ${isBest ? '#10b981' : 'var(--border-color)'}; border-radius:10px; padding:1.25rem; background:var(--bg-2); position:relative; box-shadow:0 4px 6px rgba(0,0,0,0.02); transition:all 0.3s ease;">
+                ${bestBadge}
+                <h4 style="margin-bottom:0.5rem; font-size:1.1rem;">${decision.name}</h4>
+                <p style="font-size:0.85rem; color:var(--text-3); margin-bottom:1.25rem; line-height:1.5;">${decision.description}</p>
+                <div style="display:grid; grid-template-columns:1fr 1fr; gap:1rem; margin-bottom:1rem;">
+                    <div style="background:rgba(16,185,129,0.05); padding:0.75rem; border-radius:8px;">
+                        <h5 style="margin-bottom:0.75rem; color:#10b981; font-size:0.8rem; text-transform:uppercase; letter-spacing:0.5px;">Kelebihan</h5>
+                        ${prosHtml}
+                    </div>
+                    <div style="background:rgba(239,68,68,0.05); padding:0.75rem; border-radius:8px;">
+                        <h5 style="margin-bottom:0.75rem; color:#ef4444; font-size:0.8rem; text-transform:uppercase; letter-spacing:0.5px;">Kekurangan</h5>
+                        ${consHtml}
+                    </div>
+                </div>
+                ${bestReason}
+                <div style="margin-top:1.5rem; text-align:right;">
+                    ${!isAlreadySelected ? `
+                    <button class="primary-btn" onclick="window.handleSelectDecision('${nodeName}', ${index})" style="padding:0.6rem 1.25rem; border-radius:8px; font-weight:600; font-size:0.85rem; cursor:pointer; border:none; background:var(--primary-color); color:white; display:inline-flex; align-items:center; gap:0.5rem; transition:background 0.3s;">
+                        <i data-lucide="check" style="width:16px;height:16px;"></i> ${selectBtnText}
+                    </button>
+                    ` : `
+                    <button disabled style="padding:0.6rem 1.25rem; border-radius:8px; font-weight:600; font-size:0.85rem; border:none; background:var(--bg-3); color:var(--text-muted); display:inline-flex; align-items:center; gap:0.5rem; cursor:not-allowed;">
+                        <i data-lucide="check-check" style="width:16px;height:16px;"></i> ${state.language === 'en' ? 'Already Chosen' : 'Sudah Dipilih'}
+                    </button>
+                    `}
+                </div>
+            </div>
+        `;
+    });
+
+    html += `</div>`;
+    decisionsContainer.innerHTML = html;
+    container.appendChild(decisionsContainer);
+
+    if (window.lucide) {
+        window.lucide.createIcons();
+    }
+}
+
+window.handleSelectDecision = function(parentNodeName, decisionIndex) {
+    const nodeData = state.nodeCache[parentNodeName];
+    if (!nodeData || !nodeData.decisions) return;
+    
+    const decision = nodeData.decisions[decisionIndex];
+    if (!decision) return;
+
+    // Dapatkan instance D3 node dari rootNodeData
+    let activeD3Node = null;
+    if (rootNodeData) {
+        activeD3Node = rootNodeData.descendants().find(d => d.data.name === parentNodeName);
+    }
+    
+    if (!activeD3Node) return;
+
+    // Inisialisasi children jika belum ada
+    if (!activeD3Node.data.children) {
+        activeD3Node.data.children = [];
+    }
+
+    // Hindari duplikasi (walaupun UI sudah menonaktifkan tombolnya)
+    const exists = activeD3Node.data.children.some(child => child.name === decision.name);
+    if (!exists) {
+        const sub = {
+            id: `${parentNodeName}-${decision.name}-${Date.now()}`,
+            name: decision.name,
+            description: decision.description
+        };
+        activeD3Node.data.children.push(sub);
+        
+        // Update mindmap & persist
+        updateMindmap(state.mindmapData);
+        saveState();
+
+        // Render ulang panel detail agar tombol berubah menjadi "Sudah Dipilih"
+        renderNodeDetail(parentNodeName, nodeData.explanation);
+
+        // Beri tahu di chat
+        const msg = state.language === 'en'
+            ? `You made a great choice by selecting **${decision.name}**! It has been added to your mindmap. Click on it to explore. 🎯`
+            : `Pilihan yang bagus! Opsi **${decision.name}** telah ditambahkan ke mindmap Anda. Silakan pelajari lebih lanjut. 🎯`;
+        appendChatMessage('bot', msg);
+    }
+};
 
 function renderNodeQa(nodeName) {
     const qaList = document.getElementById('qa-messages-list');

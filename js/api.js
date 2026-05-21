@@ -27,7 +27,7 @@ async function callRouterAI(prompt, systemInstruction = null) {
         response_format: { type: "json_object" },
         temperature: 0.2,
         stream: false,
-        max_tokens: 4000
+        max_tokens: 8192
     };
 
     try {
@@ -41,10 +41,14 @@ async function callRouterAI(prompt, systemInstruction = null) {
 
         if (!response.ok) {
             const errText = await response.text();
-            let errMsg = 'Gagal terhubung ke 9Router API (Proxy)';
+            let errMsg = 'Gagal terhubung ke AI Proxy';
             try {
                 const errData = JSON.parse(errText);
-                errMsg = errData.error?.message || errMsg;
+                if (Array.isArray(errData) && errData.length > 0 && errData[0].error) {
+                    errMsg = errData[0].error.message || errMsg;
+                } else {
+                    errMsg = errData.error?.message || errMsg;
+                }
             } catch (e) {
                 errMsg = errText || errMsg;
             }
@@ -81,12 +85,18 @@ async function callRouterAI(prompt, systemInstruction = null) {
         // Antisipasi jika LLM membungkus JSON dengan markdown code blocks ```json ... ```
         let cleanJsonText = jsonText.trim();
         if (cleanJsonText.startsWith('```')) {
-            cleanJsonText = cleanJsonText.replace(/^```json\s*/i, '').replace(/```$/, '').trim();
+            // Hapus blok kode markdown secara lebih agresif
+            cleanJsonText = cleanJsonText.replace(/^```(json)?\s*/i, '').replace(/```\s*$/, '').trim();
         }
 
-        return JSON.parse(cleanJsonText);
+        try {
+            return JSON.parse(cleanJsonText);
+        } catch (parseError) {
+            console.error("Gagal memparsing JSON dari AI. Teks asli:", cleanJsonText);
+            throw new Error("Invalid JSON format from AI: " + parseError.message);
+        }
     } catch (error) {
-        console.error('9Router API Error:', error);
+        console.error('AI Proxy Error:', error);
         throw error;
     }
 }

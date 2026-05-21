@@ -141,19 +141,19 @@ app.post('/api/ai/completions', async (req, res) => {
         const { messages, response_format, temperature, stream, max_tokens } = req.body;
         
         // Ambil API Key dari .env, fallback ke Authorization header dari client
-        let apiKey = process.env.ROUTER_API_KEY;
+        let apiKey = process.env.GEMINI_API_KEY || process.env.ROUTER_API_KEY;
         if (!apiKey && req.headers.authorization) {
             apiKey = req.headers.authorization.replace('Bearer ', '');
         }
 
         if (!apiKey) {
             return res.status(401).json({ 
-                error: { message: 'API Key Router belum dikonfigurasi di server (.env) maupun client.' } 
+                error: { message: 'API Key Gemini belum dikonfigurasi di server (.env) maupun client.' } 
             });
         }
 
-        const url = 'http://localhost:20128/v1/chat/completions';
-        const model = 'kr/claude-sonnet-4.5';
+        const url = process.env.AI_BASE_URL || 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions';
+        const model = process.env.AI_MODEL || 'gemini-2.5-flash';
 
         const response = await fetch(url, {
             method: 'POST',
@@ -173,6 +173,7 @@ app.post('/api/ai/completions', async (req, res) => {
 
         if (!response.ok) {
             const errText = await response.text();
+            console.error(`Gemini API returned error (Status: ${response.status}):`, errText);
             return res.status(response.status).send(errText);
         }
 
